@@ -32,3 +32,6 @@ Thumbs.db
 # Temp files
 tmp/
 temp/
+tests/
+data/
+test_audio.ogg

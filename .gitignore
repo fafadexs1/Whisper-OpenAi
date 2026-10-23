@@ -21,6 +21,7 @@ Thumbs.db
 # Secrets
 .env
 .env.*
+!.env.example
 
 # Docker
 *.log
@@ -28,3 +29,7 @@ Thumbs.db
 # Temp files
 tmp/
 temp/
+data/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm

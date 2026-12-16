@@ -1,4 +1,4 @@
-"""Durable, bounded, single-consumer queue. No audio or transcript in logs."""
+"""Bounded queue on tmpfs shared by the server and its inference child."""
 import json
 import sqlite3
 import time
@@ -42,7 +42,7 @@ class JobStore:
             return dict(row) if row else None
 
     def submit(self, job_id, audio_path, size, options, *, max_pending=100,
-               max_bytes=2 * 1024**3, retry_failed=False):
+               max_bytes=512 * 1024**2, retry_failed=False):
         now = time.time()
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")

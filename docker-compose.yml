@@ -15,16 +15,20 @@ services:
       WHISPER_BATCH_SIZE: ${WHISPER_BATCH_SIZE:-8}
       OMP_NUM_THREADS: ${WHISPER_CPU_THREADS:-6}
       WHISPER_DATA_DIR: /data
+      TMPDIR: /data
       MAX_FILE_SIZE_MB: ${MAX_FILE_SIZE_MB:-100}
       WHISPER_MAX_PENDING_JOBS: ${WHISPER_MAX_PENDING_JOBS:-100}
-      WHISPER_MAX_QUEUE_BYTES: ${WHISPER_MAX_QUEUE_BYTES:-2147483648}
+      WHISPER_MAX_QUEUE_BYTES: ${WHISPER_MAX_QUEUE_BYTES:-536870912}
       WHISPER_JOB_TIMEOUT_SECONDS: ${WHISPER_JOB_TIMEOUT_SECONDS:-7200}
-      WHISPER_RESULT_TTL_SECONDS: ${WHISPER_RESULT_TTL_SECONDS:-604800}
+      WHISPER_RESULT_TTL_SECONDS: ${WHISPER_RESULT_TTL_SECONDS:-60}
     volumes:
       - whisper-cache:/root/.cache
-      - whisper-jobs:/data
+    # Keep uploads, SQLite, and temporary multipart files in volatile memory.
+    tmpfs:
+      - /data:rw,nosuid,nodev,noexec,size=1g,mode=0700
     stop_grace_period: 20s
     mem_limit: 8g
+    memswap_limit: 8g
     cpus: 6
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8123/health', timeout=5)"]
@@ -36,7 +40,4 @@ services:
 volumes:
   whisper-cache:
     name: ${WHISPER_CACHE_VOLUME:-${COMPOSE_PROJECT_NAME}_whisper-cache}
-    external: ${WHISPER_VOLUMES_EXTERNAL:-false}
-  whisper-jobs:
-    name: ${WHISPER_JOBS_VOLUME:-${COMPOSE_PROJECT_NAME}_whisper-jobs}
     external: ${WHISPER_VOLUMES_EXTERNAL:-false}

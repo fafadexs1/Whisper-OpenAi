@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.jobs import JobStore, QueueFull, public_job
@@ -80,6 +81,24 @@ class DurableJobsTest(unittest.TestCase):
         self.store.complete(self.store.claim(), {"text": "result"})
         self.store.cleanup(0)
         self.assertIsNone(self.store.get("a" * 64))
+
+    def test_short_handoff_window_does_not_expire_queued_or_running_jobs(self):
+        self.submit()
+        self.store.complete(self.store.claim(), {"text": "test"})
+        finished = self.store.get("a" * 64)["updated"]
+        for key in ("b", "c"):
+            path = Path(self.temp.name) / f"upload-{key}.ogg"
+            path.write_bytes(b"audio")
+            self.store.submit(key * 64, path, 5, {})
+        running = self.store.claim()
+        with patch("app.jobs.time.time", return_value=finished + 59):
+            self.store.cleanup(60)
+            self.assertIsNotNone(self.store.get("a" * 64))
+        with patch("app.jobs.time.time", return_value=finished + 61):
+            self.store.cleanup(60)
+        self.assertIsNone(self.store.get("a" * 64))
+        self.assertEqual(self.store.get(running["id"])["status"], "running")
+        self.assertIsNotNone(self.store.claim())
 
     def test_status_does_not_expose_audio_path_or_options(self):
         output = public_job(self.submit())

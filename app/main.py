@@ -21,7 +21,8 @@ logging.basicConfig(level=logging.INFO)
 DATA_DIR = os.getenv("WHISPER_DATA_DIR", "/data")
 API_KEY = os.getenv("WHISPER_API_KEY", "")
 MAX_BYTES = int(os.getenv("MAX_FILE_SIZE_MB", "100")) * 1024**2
-TTL = int(os.getenv("WHISPER_RESULT_TTL_SECONDS", "604800"))
+# Keep a brief handoff window for polling and transient network failures.
+TTL = max(5, min(60, int(os.getenv("WHISPER_RESULT_TTL_SECONDS", "60"))))
 JOB_TIMEOUT = int(os.getenv("WHISPER_JOB_TIMEOUT_SECONDS", "7200"))
 
 
@@ -39,7 +40,7 @@ async def lifespan(app):
 
     async def supervise():
         nonlocal process
-        last_cleanup = time.time()
+        last_cleanup = time.monotonic()
         while True:
             if process is None or not process.is_alive():
                 if process is not None:
@@ -57,9 +58,9 @@ async def lifespan(app):
                 if process.is_alive():
                     process.kill()
                     await asyncio.to_thread(process.join, 5)
-            if time.time() - last_cleanup > 3600:
+            if time.monotonic() - last_cleanup >= 5:
                 store.cleanup(TTL)
-                last_cleanup = time.time()
+                last_cleanup = time.monotonic()
             await asyncio.sleep(1)
 
     monitor = asyncio.create_task(supervise())
@@ -145,7 +146,7 @@ async def submit(
             raise HTTPException(422, "Empty audio")
         job = store.submit(digest.hexdigest(), path, size, options,
                            max_pending=int(os.getenv("WHISPER_MAX_PENDING_JOBS", "100")),
-                           max_bytes=int(os.getenv("WHISPER_MAX_QUEUE_BYTES", str(2 * 1024**3))),
+                           max_bytes=int(os.getenv("WHISPER_MAX_QUEUE_BYTES", str(512 * 1024**2))),
                            retry_failed=retry_failed)
         if job["audio_path"] != str(path):
             path.unlink(missing_ok=True)
